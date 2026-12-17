@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DANGASSIST — AI-помощник маркетплейса DANG</title>
+  <meta name="description" content="DANGASSIST — AI-помощник маркетплейса DANG">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="/dang-mark.svg" alt="DANGASSIST">
+        </div>
+        <div>
+          <strong>DANGASSIST</strong>
+          <span>Marketplace intelligence</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-dot"></div>
+        <div>
+          <strong>DANG AI</strong>
+          <span id="api-status">Проверка...</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" aria-label="Меню">☰</button>
+        <div>
+          <span class="eyebrow">DANG marketplace workspace</span>
+          <h1>AI-помощник маркетплейса DANG</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-button" id="theme-button" aria-label="Сменить тему">◐</button>
+        </div>
+      </header>
+
+      <section class="chat-view" id="chat-view">
+        <div class="welcome" id="welcome">
+          <div class="hero-orb">
+            <img src="/dang-mark.svg" alt="DANGASSIST">
+          </div>
+          <p class="eyebrow">DANGASSIST intelligence</p>
+          <h2>Добро пожаловать в<br><span>DANG Marketplace</span></h2>
+          <p class="hero-copy">
+            DANG — маркетплейс для умных покупок: товары от разных продавцов,
+            удобный поиск, быстрые заказы и понятная доставка. Спроси DANGASSIST
+            о каталоге, продавцах, оплате или создании нового сервиса.
+          </p>
+          <div class="suggestions">
+            <button data-prompt="Расскажи о маркетплейсе DANG и его основных возможностях">
+              <span>01</span> О DANG
+            </button>
+            <button data-prompt="Как устроен умный каталог товаров в DANG?">
+              <span>02</span> Каталог товаров
+            </button>
+            <button data-prompt="Предложи удобный UX страницы товара и оформления заказа в DANG">
+              <span>03</span> UX покупки
+            </button>
+            <button data-prompt="Объясни, как устроен быстрый поиск товаров в DANG">
+              <span>04</span> Поиск DANG
+            </button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <div class="composer-wrap">
+        <form class="composer" id="chat-form">
+          <textarea id="prompt" rows="1" maxlength="12000"
+            placeholder="Спроси DANGASSIST о маркетплейсе, коде или дизайне..." required></textarea>
+          <div class="composer-actions">
+            <div class="tool-actions">
+              <span class="shortcut">Enter — отправить</span>
+            </div>
+            <button class="send-button" id="send-button" type="submit" aria-label="Отправить">
+              <span>➤</span>
+            </button>
+          </div>
+        </form>
+        <p class="disclaimer">DANGASSIST может ошибаться. Проверяй важный код перед запуском.</p>
+      </div>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
+
