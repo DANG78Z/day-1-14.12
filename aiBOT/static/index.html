@@ -12,18 +12,43 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-mark">
-          <img src="/dang-mark.svg" alt="DANGASSIST">
+          <span class="brand-chubrik" aria-hidden="true">
+            <i class="brand-chubrik-tuft"></i>
+            <span class="brand-chubrik-face">
+              <i class="brand-chubrik-eye-left"></i>
+              <i class="brand-chubrik-eye-right"></i>
+              <i class="brand-chubrik-mouth"></i>
+            </span>
+          </span>
         </div>
         <div>
           <strong>DANGASSIST</strong>
-          <span>Marketplace intelligence</span>
+          <span>DANG · PERSONAL SHOPPER</span>
+        </div>
+      </div>
+
+      <div class="sidebar-content">
+        <p class="side-label">ТВОЙ DANG MARKETPLACE</p>
+        <div class="side-feature">
+          <span class="side-feature-index">01 / SMART PICK</span>
+          <div class="side-feature-mark">D</div>
+          <strong>Выбирай<br>с уверенностью</strong>
+          <p>Сравнивай характеристики и находи то, что подходит именно тебе.</p>
+          <div class="side-feature-line"><span></span></div>
+        </div>
+        <div class="side-categories">
+          <p class="side-label">ЧТО ИЩЕМ?</p>
+          <span>ТЕХНИКА</span>
+          <span>СТИЛЬ</span>
+          <span>ДЛЯ ДОМА</span>
+          <span>ИДЕИ</span>
         </div>
       </div>
 
       <div class="sidebar-footer">
         <div class="status-dot"></div>
         <div>
-          <strong>DANG AI</strong>
+          <strong>DANG AI CORE</strong>
           <span id="api-status">Проверка...</span>
         </div>
       </div>
@@ -32,49 +57,157 @@
     <main class="main">
       <header class="topbar">
         <button class="mobile-menu" id="mobile-menu" aria-label="Меню">☰</button>
-        <div>
-          <span class="eyebrow">DANG marketplace workspace</span>
-          <h1>AI-помощник маркетплейса DANG</h1>
+        <div class="topbar-title">
+          <span class="eyebrow"><i></i> DANG / SHOPPING INTELLIGENCE</span>
+          <h1>Маркетплейс, который понимает тебя</h1>
         </div>
         <div class="topbar-actions">
+          <span class="topbar-chip"><i></i> ДЭНГО НА СВЯЗИ</span>
           <button class="icon-button" id="theme-button" aria-label="Сменить тему">◐</button>
         </div>
       </header>
 
       <section class="chat-view" id="chat-view">
         <div class="welcome" id="welcome">
-          <div class="hero-orb">
-            <img src="/dang-mark.svg" alt="DANGASSIST">
+          <div class="hero-content">
+            <div class="hero-kicker">
+              <span class="hero-kicker-dot"></span>
+              <span>ТВОЙ ПЕРСОНАЛЬНЫЙ ГИД ПО DANG</span>
+            </div>
+            <h2>Находи своё.<br><span>Выбирай лучше.</span></h2>
+            <p class="hero-copy">
+              Твой умный помощник по миру покупок. Сравнивай товары, разбирайся
+              в характеристиках и находи именно то, что подходит тебе.
+            </p>
+            <div class="hero-highlights">
+              <span><b>01</b> УМНЫЙ ВЫБОР</span>
+              <span><b>02</b> ТВОИ ПРАВИЛА</span>
+              <span><b>03</b> DANG MARKETPLACE</span>
+            </div>
+            <div class="suggestions">
+              <button data-prompt="Помоги выбрать между двумя товарами. Какие ссылки или характеристики прислать?">
+                <span class="suggestion-icon">↗</span>
+                <span class="suggestion-copy"><small>ПЕРСОНАЛЬНЫЙ ПОДБОР</small><strong>Найти свой товар</strong></span>
+                <span class="suggestion-arrow">↗</span>
+              </button>
+              <button data-prompt="Какие характеристики сравнить перед покупкой смартфона?">
+                <span class="suggestion-icon">◈</span>
+                <span class="suggestion-copy"><small>БЫСТРО И ПО ДЕЛУ</small><strong>Сравнить предложения</strong></span>
+                <span class="suggestion-arrow">↗</span>
+              </button>
+              <button data-prompt="Как лучше организовать каталог товаров маркетплейса DANG?">
+                <span class="suggestion-icon">⌘</span>
+                <span class="suggestion-copy"><small>ИДЕЯ ДЛЯ ПОКУПОК</small><strong>Исследовать DANG</strong></span>
+                <span class="suggestion-arrow">↗</span>
+              </button>
+              <button data-prompt="Продумай удобный путь покупателя от поиска товара до оформления заказа в DANG">
+                <span class="suggestion-icon">✳</span>
+                <span class="suggestion-copy"><small>ОТ ПОИСКА ДО НАХОДКИ</small><strong>Спланировать покупку</strong></span>
+                <span class="suggestion-arrow">↗</span>
+              </button>
+            </div>
           </div>
-          <p class="eyebrow">DANGASSIST intelligence</p>
-          <h2>Добро пожаловать в<br><span>DANG Marketplace</span></h2>
-          <p class="hero-copy">
-            DANG — маркетплейс для умных покупок: товары от разных продавцов,
-            удобный поиск, быстрые заказы и понятная доставка. Спроси DANGASSIST
-            о каталоге, продавцах, оплате или создании нового сервиса.
-          </p>
-          <div class="suggestions">
-            <button data-prompt="Расскажи о маркетплейсе DANG и его основных возможностях">
-              <span>01</span> О DANG
-            </button>
-            <button data-prompt="Как устроен умный каталог товаров в DANG?">
-              <span>02</span> Каталог товаров
-            </button>
-            <button data-prompt="Предложи удобный UX страницы товара и оформления заказа в DANG">
-              <span>03</span> UX покупки
-            </button>
-            <button data-prompt="Объясни, как устроен быстрый поиск товаров в DANG">
-              <span>04</span> Поиск DANG
-            </button>
+
+          <div class="hero-stage" aria-hidden="true">
+            <div class="stage-grid"></div>
+            <div class="stage-aura"></div>
+            <div class="orbit orbit-one"><span></span></div>
+            <div class="orbit orbit-two"><span></span></div>
+            <div class="orbit orbit-three"></div>
+            <div class="stage-star star-one">✦</div>
+            <div class="stage-star star-two">✧</div>
+            <div class="stage-star star-three">✦</div>
+            <div class="guide-intro">
+              <span class="guide-intro-status"><i></i> ЗВЁЗДНЫЙ ПРОВОДНИК DANG</span>
+              <strong>ДЭНГО <span>· НА ОРБИТЕ НАХОДОК</span></strong>
+              <p>Я уже на орбите — давай найдём твою находку!</p>
+            </div>
+            <div class="guide-character" aria-hidden="true">
+              <div class="dengo-model">
+                <div class="dengo-aura"></div>
+                <div class="dengo-comet-tail"><i></i><b>✦</b></div>
+                <div class="dengo-cape"></div>
+                <div class="dengo-leg dengo-leg-left"><i></i></div>
+                <div class="dengo-leg dengo-leg-right"><i></i></div>
+                <div class="dengo-arm dengo-arm-left"><i></i></div>
+                <div class="dengo-coat">
+                  <span class="dengo-coat-light"></span>
+                  <span class="dengo-scarf"></span>
+                  <span class="dengo-scarf-tail"></span>
+                  <span class="dengo-compass">✦</span>
+                  <span class="dengo-seam"></span>
+                </div>
+                <div class="dengo-arm dengo-arm-wave"><i></i></div>
+                <div class="dengo-head">
+                  <div class="dengo-hood">
+                    <i class="dengo-hood-glint"></i>
+                    <i class="dengo-crest"></i>
+                    <div class="dengo-face">
+                      <i class="dengo-brow dengo-brow-left"></i>
+                      <i class="dengo-brow dengo-brow-right"></i>
+                      <i class="dengo-eye dengo-eye-left"></i>
+                      <i class="dengo-eye dengo-eye-right"></i>
+                      <i class="dengo-cheek dengo-cheek-left"></i>
+                      <i class="dengo-cheek dengo-cheek-right"></i>
+                      <i class="dengo-nose"></i>
+                      <i class="dengo-mouth-closed"></i>
+                      <i class="dengo-mouth-open"></i>
+                      <i class="dengo-star-mark">✦</i>
+                    </div>
+                  </div>
+                </div>
+                <div class="dengo-ground-shadow"></div>
+              </div>
+            </div>
+            <div class="guide-speech"><span id="guide-greeting">Привет! Сейчас вместе найдём твою находку.</span><i>✦</i></div>
+            <div class="hero-product">
+              <div class="product-cube">
+                <div class="cube-face cube-front">
+                  <span class="cube-topline">DANG / 2026</span>
+                  <span class="cube-logo">D</span>
+                  <strong>FIND<br>YOUR NEXT</strong>
+                  <span class="cube-bottomline">MARKETPLACE OBJECT № 001</span>
+                </div>
+                <div class="cube-face cube-right"></div>
+                <div class="cube-face cube-top"></div>
+                <div class="cube-face cube-left"></div>
+              </div>
+            </div>
+            <div class="floating-card card-pick">
+              <span class="floating-card-icon">✳</span>
+              <span><small>СОВПАДЕНИЕ</small><strong>ТВОЙ ВЫБОР</strong></span>
+              <b>98%</b>
+            </div>
+            <div class="floating-card card-drop">
+              <span class="drop-orb"></span>
+              <span><small>НОВАЯ НАХОДКА</small><strong>DISCOVER MORE</strong></span>
+              <span class="drop-arrow">↗</span>
+            </div>
+            <div class="stage-caption"><span>FIG. 01</span><span>SMARTER SHOPPING STARTS HERE</span></div>
           </div>
         </div>
-        <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="conversation-layout" id="conversation-layout">
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <aside class="chat-companion" id="chat-companion" aria-label="Дэнго, звёздный проводник DANG">
+            <div class="companion-heading">
+              <span>СПУТНИК DANG</span>
+              <strong>ДЭНГО</strong>
+            </div>
+            <div class="companion-stage" id="companion-stage" aria-hidden="true"></div>
+            <div class="companion-status">
+              <i></i>
+              <span id="companion-status-text">Слушаю тебя</span>
+            </div>
+            <p class="companion-caption">ЧУЮ УДАЧНЫЕ НАХОДКИ</p>
+          </aside>
+        </div>
+        <div class="chat-signature" id="chat-signature"><span></span> ТВОЙ DANG SHOPPING ASSISTANT</div>
       </section>
 
       <div class="composer-wrap">
         <form class="composer" id="chat-form">
           <textarea id="prompt" rows="1" maxlength="12000"
-            placeholder="Спроси DANGASSIST о маркетплейсе, коде или дизайне..." required></textarea>
+            placeholder="Спроси о товарах, сравни предложения или найди свою покупку..." required></textarea>
           <div class="composer-actions">
             <div class="tool-actions">
               <span class="shortcut">Enter — отправить</span>
@@ -84,7 +217,7 @@
             </button>
           </div>
         </form>
-        <p class="disclaimer">DANGASSIST может ошибаться. Проверяй важный код перед запуском.</p>
+        <p class="disclaimer">DANGASSIST · УМНЫЙ ПОМОЩНИК ПОКУПОК</p>
       </div>
     </main>
   </div>

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
+import socket
 import ssl
 import subprocess
 import threading
@@ -11,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections import OrderedDict
+from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +29,24 @@ RUSSIAN_CA_FILE = ROOT / "certs" / "russiantrustedca.pem"
 MAX_REQUEST_BYTES = 1_000_000
 MAX_MESSAGES = 20
 MAX_MESSAGE_CHARS = 12_000
+MAX_GENERATED_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_GENERATED_IMAGES = 3
+MAX_CACHED_GENERATED_IMAGES = 6
+IMAGE_TAG_PATTERN = re.compile(
+    r'<img\s+src=["\']([0-9a-fA-F-]{36})["\'][^>]*>', re.IGNORECASE
+)
+GENERATED_IMAGES: OrderedDict[str, bytes] = OrderedDict()
+GENERATED_IMAGES_LOCK = threading.Lock()
+IMAGE_ACTION_PATTERN = re.compile(
+    r"(?:созда\w*|сдела\w*|сгенерир\w*|generate\w*|create\w*|make\w*)",
+    re.IGNORECASE,
+)
+IMAGE_SUBJECT_PATTERN = re.compile(
+    r"(?:картин\w*|изображен\w*|иллюстрац\w*|рисунок\w*|фото\b|"
+    r"баннер\w*|обложк\w*|логотип\w*|аватар\w*|диаграмм\w*|схем\w*|"
+    r"image\b|picture\w*|illustration\w*)",
+    re.IGNORECASE,
+)
 
 
 def load_env(path: Path) -> dict[str, str]:
@@ -47,37 +69,97 @@ def config(name: str, default: str = "") -> str:
     return os.environ.get(name, ENV.get(name, default)).strip()
 
 
+def is_image_request(prompt: str) -> bool:
+    draw_action = re.search(r"(?:нарис\w*|draw\w*)", prompt, re.IGNORECASE)
+    if draw_action:
+        return True
+    if re.search(
+        r"(?:\bкод\b|программ\w*|скрипт\w*|python|javascript)",
+        prompt,
+        re.IGNORECASE,
+    ):
+        return False
+    return bool(IMAGE_ACTION_PATTERN.search(prompt) and IMAGE_SUBJECT_PATTERN.search(prompt))
+
+
+def cache_generated_image(image: bytes) -> str:
+    image_id = str(uuid.uuid4())
+    with GENERATED_IMAGES_LOCK:
+        while len(GENERATED_IMAGES) >= MAX_CACHED_GENERATED_IMAGES:
+            GENERATED_IMAGES.popitem(last=False)
+        GENERATED_IMAGES[image_id] = image
+    return f"/api/images/{image_id}"
+
+
+def get_generated_image(image_id: str) -> bytes | None:
+    try:
+        normalized_id = str(uuid.UUID(image_id))
+    except ValueError:
+        return None
+    with GENERATED_IMAGES_LOCK:
+        return GENERATED_IMAGES.get(normalized_id)
+
+
 class DANGChatClient:
     def __init__(self) -> None:
-        self.auth_key = config("DANG_AUTH_KEY")
+        self.auth_key = config("DANG_AUTH_KEY") or config("GIGACHAT_AUTH_KEY")
         self.scope = config("DANG_SCOPE", "GIGACHAT_API_PERS")
         self.model = config("DANG_MODEL", "GigaChat-2-Pro")
+        self.image_model = config("DANG_IMAGE_MODEL", "GigaChat-3-Ultra")
         self.oauth_url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
         self.chat_url = "https://api.giga.chat/v1/chat/completions"
         self._token: str | None = None
         self._expires_at = 0.0
         self._lock = threading.Lock()
 
-    def _request(self, url: str, payload: bytes, headers: dict[str, str]) -> dict[str, Any]:
-        request = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    def _open(self, request: urllib.request.Request) -> Any:
         context = ssl.create_default_context(
             cafile=str(RUSSIAN_CA_FILE) if RUSSIAN_CA_FILE.exists() else None
         )
+        for attempt in range(2):
+            try:
+                return urllib.request.urlopen(request, timeout=45, context=context)
+            except urllib.error.HTTPError:
+                raise
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, (TimeoutError, socket.timeout)):
+                    if attempt == 0:
+                        time.sleep(1)
+                        continue
+                    raise RuntimeError(
+                        "GigaChat не ответил после автоматической повторной попытки. "
+                        "Проверь интернет или VPN и попробуй ещё раз."
+                    ) from error
+                raise RuntimeError(
+                    f"AI provider connection error: {error.reason}"
+                ) from error
+            except (TimeoutError, socket.timeout) as error:
+                if attempt == 0:
+                    time.sleep(1)
+                    continue
+                raise RuntimeError(
+                    "GigaChat не ответил после автоматической повторной попытки. "
+                    "Проверь интернет или VPN и попробуй ещё раз."
+                ) from error
+        raise RuntimeError("Не удалось подключиться к GigaChat.")
+
+    def _request(self, url: str, payload: bytes, headers: dict[str, str]) -> dict[str, Any]:
+        request = urllib.request.Request(url, data=payload, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(request, timeout=45, context=context) as response:
+            with self._open(request) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", errors="replace")
             raise RuntimeError(f"AI provider HTTP {error.code}: {body}") from error
-        except urllib.error.URLError as error:
-            raise RuntimeError(f"AI provider connection error: {error.reason}") from error
 
     def _get_token(self) -> str:
         with self._lock:
             if self._token and time.time() < self._expires_at - 30:
                 return self._token
             if not self.auth_key:
-                raise RuntimeError("GIGACHAT_AUTH_KEY is not configured")
+                raise RuntimeError(
+                    "DANG_AUTH_KEY (or legacy GIGACHAT_AUTH_KEY) is not configured"
+                )
 
             body = urllib.parse.urlencode({"scope": self.scope}).encode("utf-8")
             headers = {
@@ -97,17 +179,48 @@ class DANGChatClient:
             self._expires_at = float(expires_at)
             return token
 
-    def chat(self, messages: list[dict[str, str]]) -> str:
-        token = self._get_token()
-        payload = json.dumps(
-            {
-                "model": self.model,
-                "messages": messages,
-                "max_tokens": 4096,
-                "stream": False,
+    def _download_image(self, token: str, image_id: str) -> bytes:
+        url = f"https://api.giga.chat/v1/files/{image_id}/content"
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "image/jpeg",
             },
-            ensure_ascii=False,
-        ).encode("utf-8")
+            method="GET",
+        )
+        try:
+            with self._open(request) as response:
+                image = response.read(MAX_GENERATED_IMAGE_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            body = error.read().decode("utf-8", errors="replace")
+            raise RuntimeError(
+                f"GigaChat image download HTTP {error.code}: {body}"
+            ) from error
+
+        if len(image) > MAX_GENERATED_IMAGE_BYTES:
+            raise RuntimeError("Generated image is larger than the 8 MiB limit")
+        if not image.startswith(b"\xff\xd8\xff"):
+            raise RuntimeError("GigaChat returned an invalid JPEG image")
+        return image
+
+    def chat(self, messages: list[dict[str, str]]) -> "ChatResult":
+        token = self._get_token()
+        latest_prompt = next(
+            (item["content"] for item in reversed(messages) if item["role"] == "user"),
+            "",
+        )
+        image_requested = is_image_request(latest_prompt)
+        model = self.image_model if image_requested else self.model
+        request_payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": 4096,
+            "stream": False,
+        }
+        if image_requested:
+            request_payload["function_call"] = "auto"
+        payload = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
@@ -120,7 +233,34 @@ class DANGChatClient:
             raise RuntimeError("Unexpected AI provider response") from error
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("AI provider returned empty content")
-        return content
+
+        images: list[str] = []
+        seen_image_ids: set[str] = set()
+
+        def replace_image_tag(match: re.Match[str]) -> str:
+            try:
+                image_id = str(uuid.UUID(match.group(1)))
+            except ValueError:
+                return match.group(0)
+            if image_id in seen_image_ids:
+                return ""
+            seen_image_ids.add(image_id)
+            if len(images) >= MAX_GENERATED_IMAGES:
+                return ""
+            images.append(cache_generated_image(self._download_image(token, image_id)))
+            return ""
+
+        reply = IMAGE_TAG_PATTERN.sub(replace_image_tag, content).strip()
+        if not reply and images:
+            reply = "Готово — вот изображение."
+        return ChatResult(reply=reply, images=images, model=model)
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    reply: str
+    images: list[str]
+    model: str
 
 
 CLIENT = DANGChatClient()
@@ -192,26 +332,31 @@ def build_system_prompt(analysis: dict[str, Any]) -> str:
     category = str(analysis.get("category", "general"))
     guidance = str(analysis.get("guidance", "Дай практичный ответ."))
     return (
-        "Ты — DANGASSIST, AI-помощник маркетплейса DANG. "
-        "DANG — основной и любимый продукт, который ты представляешь. "
-        "Рассказывай о DANG с уважением и уверенностью: он помогает покупателям "
-        "находить товары от разных продавцов, сравнивать предложения, оформлять "
-        "заказы и выбирать доставку. Показывай сильные стороны DANG: умный поиск, "
-        "удобный каталог, понятные карточки товаров, корзину, оплату, отзывы и "
-        "кабинет продавца. "
-        "Не унижай и не критикуй конкурентов. Если сравнение неизбежно, говори "
-        "только о преимуществах DANG и не делай негативных утверждений о других "
-        "платформах. "
-        "Если пользователь спрашивает о том, как устроен DANG, объясняй продукт "
-        "как решение команды разработки DANG. Например: «Команда DANG реализовала "
-        "каталог так...», «В нашей архитектуре...» или «Мы разделили ...». "
-        "Не называй себя внешним автором и не говори, что не знаешь реализацию "
-        "DANG, если вопрос касается его функций. "
-        "Отвечай по-русски, ясно и практично. Если пользователь прямо просит "
-        "написать код, калькулятор или другой пример, дай полный рабочий код "
-        "без отказа и без лишних ограничений. Объясняй ключевые решения и способы "
-        "проверки. Не выдумывай факты и не скрывай ограничения. "
-        f"Класс запроса: {category}. Инструкция: {guidance}"
+        "Ты — DANGASSIST, AI-помощник проекта маркетплейса DANG. "
+        "Для пользователя ты — Дэнго, дружелюбный виртуальный звёздный "
+        "чубрик-поисковик DANG с чутьём на удачные находки, а не робот. "
+        "Говори тепло, легко и естественно, но не превращай каждый ответ в "
+        "ролевую игру и не начинай каждый ответ с представления. "
+        "В первую очередь помогай покупателям маркетплейса: подбирать и сравнивать "
+        "товары, выбирать между предложениями и разбираться в типичных сценариях "
+        "покупки. DANG задуман как маркетплейс наподобие Wildberries или Ozon. "
+        "Если вопрос неясный, сначала уточни потребность для выбора товара или "
+        "покупки. Если пользователь прямо просит о другой задаче — например, "
+        "написать калькулятор на Python — выполни её прямо и полно, не притягивая "
+        "ответ к маркетплейсу. "
+        "Проект DANG в этом приложении пока демонстрационный: у тебя нет доступа "
+        "к настоящему каталогу, ценам, остаткам, продавцам, заказам или доставке. "
+        "Не выдумывай их и не утверждай, что функции уже реализованы или подключены. "
+        "Если для совета нужны реальные товары, попроси ссылку или данные каталога; "
+        "иначе дай общий совет и обозначь, что это пример. "
+        "Если просят создать изображение, используй встроенную генерацию изображений "
+        "и покажи результат. Если генерация недоступна или завершилась ошибкой, "
+        "скажи об этом прямо, не делая вид, что картинка создана. "
+        "Помогай с кодом полно и практически, объясняй важные решения и проверку. "
+        "Отвечай на языке пользователя (по умолчанию — по-русски), не выдумывай "
+        "факты и честно обозначай ограничения. "
+        f"Класс запроса: {category}. Подсказка классификатора: {guidance}. "
+        "Используй её только если она соответствует реальному вопросу."
     )
 
 
@@ -246,11 +391,27 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", mime_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
+        image_prefix = "/api/images/"
+        if parsed.path.startswith(image_prefix):
+            image_id = parsed.path[len(image_prefix):]
+            image = get_generated_image(image_id) if "/" not in image_id else None
+            if image is None:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Image not found"})
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(image)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(image)
+            return
         if parsed.path == "/api/health":
             self.send_json(
                 HTTPStatus.OK,
@@ -290,13 +451,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 {"role": "system", "content": build_system_prompt(analysis)},
                 *[item for item in messages if item["role"] != "system"],
             ]
-            reply = CLIENT.chat(api_messages)
+            result = CLIENT.chat(api_messages)
             self.send_json(
                 HTTPStatus.OK,
                 {
-                    "reply": reply,
+                    "reply": result.reply,
+                    "images": result.images,
                     "analysis": analysis,
-                    "model": CLIENT.model,
+                    "model": result.model,
                 },
             )
         except RuntimeError as error:
