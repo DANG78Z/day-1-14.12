@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 ROOT = Path(__file__).resolve().parent
@@ -67,6 +67,20 @@ ENV = load_env(ENV_FILE)
 
 def config(name: str, default: str = "") -> str:
     return os.environ.get(name, ENV.get(name, default)).strip()
+
+
+class AIProviderHTTPError(RuntimeError):
+    def __init__(self, status_code: int, body: str, service: str = "AI provider"):
+        self.status_code = status_code
+        self.body = body
+        super().__init__(f"{service} HTTP {status_code}: {body}")
+
+    @property
+    def is_expired_access_token(self) -> bool:
+        return (
+            self.status_code == HTTPStatus.UNAUTHORIZED
+            and "token has expired" in self.body.casefold()
+        )
 
 
 def is_image_request(prompt: str) -> bool:
@@ -150,7 +164,24 @@ class DANGChatClient:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"AI provider HTTP {error.code}: {body}") from error
+            raise AIProviderHTTPError(error.code, body) from error
+
+    def _refresh_token(self, expired_token: str) -> str:
+        with self._lock:
+            if self._token == expired_token:
+                self._token = None
+                self._expires_at = 0.0
+        return self._get_token()
+
+    def _with_token_refresh(
+        self, token: str, operation: Callable[[str], Any]
+    ) -> Any:
+        try:
+            return operation(token)
+        except AIProviderHTTPError as error:
+            if not error.is_expired_access_token:
+                raise
+            return operation(self._refresh_token(token))
 
     def _get_token(self) -> str:
         with self._lock:
@@ -181,22 +212,26 @@ class DANGChatClient:
 
     def _download_image(self, token: str, image_id: str) -> bytes:
         url = f"https://api.giga.chat/v1/files/{image_id}/content"
-        request = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "image/jpeg",
-            },
-            method="GET",
-        )
-        try:
-            with self._open(request) as response:
-                image = response.read(MAX_GENERATED_IMAGE_BYTES + 1)
-        except urllib.error.HTTPError as error:
-            body = error.read().decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"GigaChat image download HTTP {error.code}: {body}"
-            ) from error
+
+        def download(current_token: str) -> bytes:
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "Authorization": f"Bearer {current_token}",
+                    "Accept": "image/jpeg",
+                },
+                method="GET",
+            )
+            try:
+                with self._open(request) as response:
+                    return response.read(MAX_GENERATED_IMAGE_BYTES + 1)
+            except urllib.error.HTTPError as error:
+                body = error.read().decode("utf-8", errors="replace")
+                raise AIProviderHTTPError(
+                    error.code, body, "GigaChat image download"
+                ) from error
+
+        image = self._with_token_refresh(token, download)
 
         if len(image) > MAX_GENERATED_IMAGE_BYTES:
             raise RuntimeError("Generated image is larger than the 8 MiB limit")
@@ -226,7 +261,12 @@ class DANGChatClient:
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        data = self._request(self.chat_url, payload, headers)
+        def request_chat(current_token: str) -> dict[str, Any]:
+            request_headers = headers.copy()
+            request_headers["Authorization"] = f"Bearer {current_token}"
+            return self._request(self.chat_url, payload, request_headers)
+
+        data = self._with_token_refresh(token, request_chat)
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as error:

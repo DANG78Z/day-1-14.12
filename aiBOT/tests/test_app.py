@@ -107,6 +107,51 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("function_call", payload)
         self.assertEqual(result.model, client.model)
 
+    def test_chat_refreshes_expired_access_token_once(self) -> None:
+        client = app.DANGChatClient()
+        client._token = "expired-token"
+        client._expires_at = app.time.time() + 1800
+        oauth_response = {
+            "access_token": "refreshed-token",
+            "expires_at": app.time.time() + 1800,
+        }
+        chat_response = {
+            "choices": [{"message": {"content": "Ответ после обновления."}}]
+        }
+        with patch.object(
+            client,
+            "_request",
+            side_effect=[
+                app.AIProviderHTTPError(401, '{"message":"Token has expired"}'),
+                oauth_response,
+                chat_response,
+            ],
+        ) as request:
+            result = client.chat([{"role": "user", "content": "Привет"}])
+
+        self.assertEqual(result.reply, "Ответ после обновления.")
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_args_list[1].args[0], client.oauth_url)
+        self.assertEqual(request.call_args_list[2].args[0], client.chat_url)
+        self.assertEqual(
+            request.call_args_list[2].args[2]["Authorization"],
+            "Bearer refreshed-token",
+        )
+
+    def test_chat_does_not_refresh_for_unrelated_unauthorized_error(self) -> None:
+        client = app.DANGChatClient()
+        client._token = "current-token"
+        client._expires_at = app.time.time() + 1800
+        with patch.object(
+            client,
+            "_request",
+            side_effect=app.AIProviderHTTPError(401, '{"message":"Invalid key"}'),
+        ) as request:
+            with self.assertRaisesRegex(RuntimeError, "Invalid key"):
+                client.chat([{"role": "user", "content": "Привет"}])
+
+        request.assert_called_once()
+
     def test_image_request_detection_handles_russian_prompts(self) -> None:
         self.assertTrue(app.is_image_request("Нарисуй кота"))
         self.assertTrue(app.is_image_request("Сделай картинку товара"))
