@@ -30,6 +30,42 @@ class AppTests(unittest.TestCase):
         ):
             self.assertEqual(app.DANGChatClient().auth_key, "current-test-key")
 
+    def test_get_token_normalizes_millisecond_expiration(self) -> None:
+        client = app.DANGChatClient()
+        expires_at_ms = (app.time.time() + 1800) * 1000
+        with patch.object(
+            client,
+            "_request",
+            return_value={
+                "access_token": "test-token",
+                "expires_at": expires_at_ms,
+            },
+        ) as request:
+            self.assertEqual(client._get_token(), "test-token")
+            self.assertEqual(client._get_token(), "test-token")
+
+        self.assertAlmostEqual(
+            client._expires_at, expires_at_ms / 1000, delta=1
+        )
+        request.assert_called_once()
+
+    def test_get_token_preserves_seconds_expiration(self) -> None:
+        client = app.DANGChatClient()
+        expires_at_seconds = app.time.time() + 1800
+        with patch.object(
+            client,
+            "_request",
+            return_value={
+                "access_token": "test-token",
+                "expires_at": expires_at_seconds,
+            },
+        ):
+            client._get_token()
+
+        self.assertAlmostEqual(
+            client._expires_at, expires_at_seconds, delta=1
+        )
+
     def test_normalize_messages(self) -> None:
         messages = app.normalize_messages([
             {"role": "user", "content": "Привет"},

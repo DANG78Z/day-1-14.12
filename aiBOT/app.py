@@ -206,8 +206,11 @@ class DANGChatClient:
                 raise RuntimeError("OAuth response does not contain access_token")
             if not isinstance(expires_at, (int, float)):
                 raise RuntimeError("OAuth response does not contain expires_at")
+            expires_at = float(expires_at)
+            if expires_at > 100_000_000_000:
+                expires_at /= 1000
             self._token = token
-            self._expires_at = float(expires_at)
+            self._expires_at = expires_at
             return token
 
     def _download_image(self, token: str, image_id: str) -> bytes:
